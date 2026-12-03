@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Перенесення даних</title>
+<style>
+body{font:16px/1.45 system-ui,sans-serif;margin:0;padding:16px;max-width:560px;margin-inline:auto;background:#f6f7f9;color:#1b1e24}
+h1{font-size:22px} h2{font-size:17px;margin:0 0 8px} section{background:#fff;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 1px 3px #0001}
+label{display:block;font-size:13px;color:#667;margin:8px 0 2px} input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd;border-radius:10px;font-size:16px}
+button{margin-top:10px;padding:12px 16px;border:0;border-radius:12px;background:#2d5bff;color:#fff;font-weight:700;font-size:16px;width:100%}
+button:disabled{opacity:.5} .ok{color:#0a7d32} .bad{color:#c0212b} pre{white-space:pre-wrap;background:#f0f1f4;padding:8px;border-radius:8px;font-size:13px}
+.hint{font-size:13px;color:#667}
+</style></head><body>
+<h1>Перенесення даних на новий сервер</h1>
+<p class="hint">Сторінка для розробника. Паролі нікуди не зберігаються й нікуди, крім ваших серверів, не відправляються.</p>
+
+<section><h2>1. Отримати дані</h2>
+<label>Адреса старого сервера</label><input id="old" value="https://trener-zhurnal-api.fra.appwrite.run/">
+<label>Телефон розробника (старий сервер)</label><input id="op" inputmode="tel">
+<label>Пароль розробника (старий сервер)</label><input id="opw" type="password">
+<button id="b1">Забрати дані зі старого сервера</button>
+<p class="hint">Якщо старий сервер не відповідає — оберіть файл резервної копії (trener-backup-….json із Telegram):</p>
+<input id="file" type="file" accept=".json,application/json">
+<div id="s1"></div></section>
+
+<section><h2>2. Завантажити на новий сервер</h2>
+<label>Адреса нового сервера</label><input id="new">
+<label>Телефон розробника (новий сервер)</label><input id="np" inputmode="tel" value="0500000000">
+<label>Пароль розробника (новий сервер)</label><input id="npw" type="password">
+<button id="b2" disabled>Перенести</button>
+<div id="s2"></div></section>
+<script>
+const $=id=>document.getElementById(id);
+$("new").value=(window.TRAINER_API||"");
+let dump=null, backup=null;
+async function api(url,action,body,tok){
+  let r; try{ r=await fetch(url,{method:"POST",headers:{"content-type":"application/json",...(tok?{authorization:"Bearer "+tok}:{})},body:JSON.stringify({action,...body})}); }
+  catch(e){ throw new Error("Немає зʼєднання з сервером"); }
+  const t=await r.text(); let j; try{ j=JSON.parse(t); }catch{ throw new Error("Сервер відповів не JSON ("+r.status+"): "+t.slice(0,120)); }
+  if(!j.ok) throw new Error(j.error||"Помилка"); return j;
+}
+const say=(id,t,c)=>{ $(id).innerHTML='<p class="'+(c||"")+'">'+t+'</p>'; };
+$("b1").onclick=async()=>{
+  say("s1","Підключаюсь…");
+  try{
+    const a=await api($("old").value.trim(),"admin_login",{phone:$("op").value,password:$("opw").value});
+    const d=await api($("old").value.trim(),"admin_dump",{},a.token);
+    dump=d.docs; backup=null; $("b2").disabled=false;
+    say("s1","Отримано: "+Object.entries(dump).map(([k,v])=>k+" "+v.length).join(", "),"ok");
+  }catch(e){ say("s1","Не вдалось: "+e.message+". Спробуйте файл резервної копії нижче.","bad"); }
+};
+$("file").onchange=async e=>{
+  try{
+    const j=JSON.parse(await e.target.files[0].text());
+    if(!Array.isArray(j.clients)) throw new Error("Це не файл резервної копії");
+    backup=j; dump=null; $("b2").disabled=false;
+    say("s1","Файл прочитано: клієнтів "+j.clients.length+", тренувань "+(j.sessions||[]).length,"ok");
+  }catch(err){ say("s1","Не вдалось прочитати файл: "+err.message,"bad"); }
+};
+$("b2").onclick=async()=>{
+  const nu=$("new").value.trim(); say("s2","Заходжу на новий сервер…"); $("b2").disabled=true;
+  try{
+    const a=await api(nu,"admin_login",{phone:$("np").value,password:$("npw").value});
+    let body;
+    if(dump) body={docs:dump};
+    else{
+      const t=(await api(nu,"admin_tenants",{},a.token)).tenants;
+      if(!t.length) throw new Error("На новому сервері ще немає кабінету тренера: нехай тренер відкриє нову адресу й зареєструється, потім повторіть");
+      const tid=t.length===1?t[0].tid:prompt("Кабінети:\n"+t.map(x=>x.tid+" — "+x.name+" "+x.phone).join("\n")+"\n\nВведіть tid:");
+      body={backup,tid};
+    }
+    const r=await api(nu,"admin_import",body,a.token);
+    say("s2","Готово: "+Object.entries(r.imported).map(([k,v])=>k+" "+v).join(", "),"ok");
+  }catch(e){ say("s2","Не вдалось: "+e.message,"bad"); $("b2").disabled=false; }
+};
+</script>
+<script src="config.js"></script>
+<script>$("new").value=window.TRAINER_API||"";</script>
+</body></html>

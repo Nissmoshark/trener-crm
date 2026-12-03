@@ -21,7 +21,9 @@ function init() {
     const sql = postgres(env("SUPABASE_DB_URL"), { prepare: false, max: 3, idle_timeout: 20 });
     const st = pgStore(sql);
     await st.ensureSchema();
-    core = createCore(st, { log: (m) => console.error(m), publicUrl: env("PUBLIC_URL"), botToken: env("TELEGRAM_BOT_TOKEN"), appUrl: env("APP_URL"), tickSlackMin: Number(env("TICK_SLACK_MIN") || 59) });
+    // токен бота: секрет функції або той, що збережений у налаштуваннях (після перенесення даних)
+    const botToken = env("TELEGRAM_BOT_TOKEN") || String((await st.get("kv", "bot_token"))?.value || "").trim();
+    core = createCore(st, { log: (m) => console.error(m), publicUrl: env("PUBLIC_URL"), botToken, appUrl: env("APP_URL"), tickSlackMin: Number(env("TICK_SLACK_MIN") || 59) });
   })().catch((e) => { ready = null; throw e; });
   return ready;
 }

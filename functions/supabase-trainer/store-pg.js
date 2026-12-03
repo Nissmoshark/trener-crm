@@ -40,12 +40,12 @@ export function pgStore(sql) {
     async create(c, data, id) {
       const key = String(id ?? data.id);
       try {
-        const r = await q("insert into public.trainer_docs (coll, id, data) values ($1,$2,$3::jsonb) returning id, data, created_at", [c, key, JSON.stringify(strip(data))]);
+        const r = await q("insert into public.trainer_docs (coll, id, data) values ($1,$2,$3::jsonb) returning id, data, created_at", [c, key, sql.json(strip(data))]);
         return out(r[0]);
       } catch (e) { if (e.code === "23505") { const x = new Error("conflict"); x.status = 409; throw x; } throw e; }
     },
     async update(c, id, data) {
-      const r = await q("update public.trainer_docs set data = data || $3::jsonb where coll=$1 and id=$2 returning id, data, created_at", [c, String(id), JSON.stringify(strip(data))]);
+      const r = await q("update public.trainer_docs set data = data || $3::jsonb where coll=$1 and id=$2 returning id, data, created_at", [c, String(id), sql.json(strip(data))]);
       if (!r.length) { const x = new Error("not found"); x.status = 404; throw x; }
       return out(r[0]);
     },

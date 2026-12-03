@@ -6,6 +6,7 @@ import { pgStore } from "./store-pg.js";
 
 if (!globalThis.Buffer) globalThis.Buffer = Buffer;
 const env = (k) => (globalThis.Deno?.env.get(k) || "").trim();
+const PUBLIC = env("PUBLIC_URL") || (env("SUPABASE_URL") ? env("SUPABASE_URL") + "/functions/v1/trainer" : "");
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info",
@@ -23,7 +24,7 @@ function init() {
     await st.ensureSchema();
     // токен бота: секрет функції або той, що збережений у налаштуваннях (після перенесення даних)
     const botToken = env("TELEGRAM_BOT_TOKEN") || String((await st.get("kv", "bot_token"))?.value || "").trim();
-    core = createCore(st, { log: (m) => console.error(m), publicUrl: env("PUBLIC_URL"), botToken, appUrl: env("APP_URL"), tickSlackMin: Number(env("TICK_SLACK_MIN") || 59) });
+    core = createCore(st, { log: (m) => console.error(m), publicUrl: PUBLIC, botToken, appUrl: env("APP_URL"), tickSlackMin: Number(env("TICK_SLACK_MIN") || 59) });
   })().catch((e) => { ready = null; throw e; });
   return ready;
 }
@@ -50,7 +51,7 @@ export async function handler(req) {
     let body; try { body = JSON.parse((await req.text()) || "{}"); } catch { return json({ ok: false, error: "Невірний запит" }, 400); }
     const host = headers["x-forwarded-host"] || url.host;
     const ip = String(headers["x-forwarded-for"] || "").split(",")[0].trim() || "?";
-    const base = env("PUBLIC_URL") || `https://${host}/functions/v1/trainer`;
+    const base = PUBLIC || `https://${host}/functions/v1/trainer`;
     const [status, data] = await core.api(body, headers, { ip, baseUrl: base });
     return json(data, status);
   } catch (e) {

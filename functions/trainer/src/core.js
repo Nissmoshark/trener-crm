@@ -970,6 +970,33 @@ export function createCore(st, opts = {}) {
       return { cleared: rows.length };
     },
     async admin_clear_errors() { await kvSet("errlog", "[]"); return {}; },
+    // Повна копія всього сервера (кабінети, налаштування, дані) — для перенесення на інший хостинг
+    async admin_dump() {
+      const names = ["tenants", "kv", ...DATA_TABLES];
+      return { app: "trener-full", at: new Date(nowMs()).toISOString(), docs: Object.fromEntries(await Promise.all(names.map(async (n) => [n, await st.list(n)]))) };
+    },
+    // Імпорт: повний дамп ({docs:{...}}) або файл бекапу одного тренера ({clients, sessions, ...}, потрібен tid)
+    async admin_import(b) {
+      let docs = b.docs;
+      if (!docs) {
+        const tid = String(b.tid || "");
+        if (!tid || !(await loadTenant(tid))) throw new ApiError("Для файлу бекапу вкажіть існуючий кабінет (tid)");
+        docs = Object.fromEntries(DATA_TABLES.filter((n) => Array.isArray(b.backup?.[n])).map((n) => [n, b.backup[n].map((r) => ({ ...r, tid }))]));
+      }
+      const counts = {};
+      for (const [c, rows] of Object.entries(docs)) {
+        if (!["tenants", "kv", ...DATA_TABLES].includes(c) || !Array.isArray(rows)) continue;
+        let n = 0;
+        for (const r of rows) {
+          if (r?.id == null) continue;
+          const { id, created_at, ...data } = r;
+          try { await st.create(c, data, id); } catch (e) { if (e.status === 409) await st.update(c, id, data); else throw e; }
+          n++;
+        }
+        counts[c] = n;
+      }
+      return { imported: counts };
+    },
     async admin_backup(b) { const T = await T_OF(b.tid ? b : { tid: "t1" }); return await inTenant(T, () => sendBackup()); },
     async admin_logout_all() { const s = await settings(true); await kvSet("admin_ver", String(Number(s.admin_ver || 1) + 1)); return {}; },
   };

@@ -488,6 +488,20 @@ await ok("settings_save", { settings: { trainer_name: "Олег К.", remind_bef
     assert.equal((await OK("bootstrap", {}, imp.token)).settings.trainer_name, "Ігор");
     await OK("admin_test_message", { tid: TID, text: "тест" }, AT);
     await OK("admin_tick", {}, AT);
+    // перенесення на інший сервер: повний дамп → імпорт у чисте сховище → ті ж дані й той самий вхід
+    {
+      const dump = await OK("admin_dump", {}, AT);
+      assert.equal(dump.docs.clients.length, 3);
+      const cN = createCore(memStore(), { now: () => clock, tgFetch, iterations: 1000, tickSlackMin: 59 });
+      const AN = async (action, body = {}, tk) => { const [code, j] = await cN.api({ action, ...body }, tk ? { authorization: "Bearer " + tk } : {}, { ip: "8" }); return { code, ...j }; };
+      const adm = (await AN("admin_setup", { code: ADMIN_CODE, phone: "0500000002", password: "Admin2026x" })).token;
+      const r = await AN("admin_import", { docs: dump.docs }, adm);
+      assert.equal(r.imported.clients, 3);
+      const lg = await AN("login", { phone: "0936419354", password: "Trener2026" });
+      assert.ok(lg.token, "вхід тренера після імпорту");
+      assert.equal((await AN("bootstrap", {}, lg.token)).clients.length, 3);
+      n += 4;
+    }
     await OK("admin_set_trainer_password", { tid: TID, password: "NewTrainer2026" }, AT);
     await BAD("bootstrap", {}, T, /auth/);
     await OK("login", { phone: "0936419354", password: "NewTrainer2026" });
